@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NetWatch — Network Monitoring System</title>
+  <meta name="description" content="Real-time Network Monitoring System — CN Project. Monitor bandwidth, ping hosts, scan ports, and discover devices on your network." />
+  <link rel="stylesheet" href="/static/css/style.css" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <!-- Socket.IO client -->
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+</head>
+<body>
+
+<!-- ████████████████  HEADER  ████████████████ -->
+<header class="header">
+  <div class="header-logo">
+    <div class="logo-icon">🌐</div>
+    <div class="logo-text">
+      <h1>NetWatch</h1>
+      <p>Network Monitoring System — CN Project</p>
+    </div>
+  </div>
+
+  <div class="header-right">
+    <div class="local-info">
+      Host: <span id="hdr-hostname">{{ hostname }}</span> &nbsp;|&nbsp;
+      IP: <span id="hdr-ip">{{ local_ip }}</span> &nbsp;|&nbsp;
+      Subnet: <span id="hdr-subnet">{{ local_subnet }}</span>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+    <div class="status-badge" id="ws-status">
+      <div class="status-dot"></div>
+      <span>Connecting…</span>
+    </div>
+  </div>
+</header>
+
+<!-- ████████████████  MAIN  ████████████████ -->
+<main class="main">
+
+  <!-- ── Stat Cards ───────────────────────────────────────── -->
+  <div class="stat-cards">
+    <div class="stat-card card-cyan">
+      <span class="stat-label">Hosts Up</span>
+      <span class="stat-value" id="stat-hosts-up">—</span>
+      <span class="stat-sub" id="stat-hosts-sub">of — monitored</span>
+      <span class="stat-icon">📡</span>
+    </div>
+    <div class="stat-card card-green">
+      <span class="stat-label">Avg Latency</span>
+      <span class="stat-value" id="stat-avg-latency">—</span>
+      <span class="stat-sub">ms round-trip time</span>
+      <span class="stat-icon">⏱️</span>
+    </div>
+    <div class="stat-card card-yellow">
+      <span class="stat-label">Download Speed</span>
+      <span class="stat-value" id="stat-dl">—</span>
+      <span class="stat-sub">KB/s current</span>
+      <span class="stat-icon">⬇️</span>
+    </div>
+    <div class="stat-card card-purple">
+      <span class="stat-label">Upload Speed</span>
+      <span class="stat-value" id="stat-ul">—</span>
+      <span class="stat-sub">KB/s current</span>
+      <span class="stat-icon">⬆️</span>
+    </div>
+  </div>
+
+  <!-- ── Row 1: Bandwidth Chart + Ping Status ─────────────── -->
+  <div class="grid-2" style="margin-bottom:1rem;">
+
+    <!-- Bandwidth Chart -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">📊</span> Live Bandwidth</div>
+        <span class="card-badge" id="bw-badge">—</span>
+      </div>
+      <div class="card-body">
+        <div class="chart-wrap">
+          <canvas id="bw-chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ping Latency Chart -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">📶</span> Ping Latency</div>
+        <span class="card-badge" id="ping-badge">ICMP</span>
+      </div>
+      <div class="card-body">
+        <div class="chart-wrap">
+          <canvas id="ping-chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Row 2: Host Status + Manage Hosts ────────────────── -->
+  <div class="grid-2" style="margin-bottom:1rem;">
+
+    <!-- Live Ping Status -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">📡</span> Host Status</div>
+        <span class="card-badge" id="live-ping-badge">LIVE</span>
+      </div>
+      <div id="ping-grid" class="ping-grid">
+        <p style="color:var(--text-muted);font-size:0.8rem;padding:1rem;grid-column:span 2">Waiting for data…</p>
+      </div>
+    </div>
+
+    <!-- Manage Monitored Hosts + Interfaces -->
+    <div class="card">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab(event,'tab-hosts')">🎯 Manage Hosts</button>
+        <button class="tab-btn" onclick="switchTab(event,'tab-ifaces')">🔌 Interfaces</button>
+      </div>
+
+      <!-- Manage Hosts panel -->
+      <div id="tab-hosts" class="tab-panel active">
+        <div class="card-body">
+          <div class="input-row">
+            <input type="text" id="add-host-input" class="input-field" placeholder="e.g. 8.8.4.4 or yahoo.com" />
+            <button class="btn btn-primary btn-sm" onclick="addHost()">＋ Add</button>
+          </div>
+          <div class="hosts-list" id="hosts-list">
+            <!-- Host tags injected by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Interfaces panel -->
+      <div id="tab-ifaces" class="tab-panel">
+        <div class="card-body" id="ifaces-body">
+          <p style="color:var(--text-muted);font-size:0.8rem">Loading interfaces…</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Row 3: Port Scanner + Host Discovery ─────────────── -->
+  <div class="grid-2" style="margin-bottom:1rem;">
+
+    <!-- Port Scanner -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">🔍</span> TCP Port Scanner</div>
+        <span class="card-badge">TCP Connect</span>
+      </div>
+      <div class="card-body">
+        <div class="input-row">
+          <input type="text" id="scan-host-input" class="input-field" placeholder="Target host (e.g. 127.0.0.1)" value="127.0.0.1" />
+          <input type="text" id="scan-ports-input" class="input-field" placeholder="Ports (blank = common)" />
+          <button id="scan-btn" class="btn btn-primary btn-sm" onclick="startScan()">🔍 Scan</button>
+        </div>
+        <div id="scan-result">
+          <div class="scan-progress">Enter a host and click Scan to start TCP port scanning.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Host Discovery -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">🌐</span> Host Discovery</div>
+        <span class="card-badge">Ping Sweep</span>
+      </div>
+      <div class="card-body">
+        <div class="input-row">
+          <input type="text" id="discover-subnet" class="input-field" placeholder="Subnet (auto-detect if blank)" />
+          <button id="discover-btn" class="btn btn-primary btn-sm" onclick="startDiscovery()">🔎 Discover</button>
+        </div>
+        <div id="discover-result">
+          <div class="scan-progress">Click Discover to find live hosts on your local network.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── Row 4: Alerts + Quick Ping ───────────────────────── -->
+  <div class="grid-2">
+
+    <!-- Alert Log -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">⚠️</span> Alert Log</div>
+        <button class="btn btn-secondary btn-sm" onclick="clearAlerts()">Clear</button>
+      </div>
+      <div id="alert-list" class="alert-list">
+        <div class="no-alerts">✅ No alerts yet. System is healthy.</div>
+      </div>
+    </div>
+
+    <!-- Quick Ping Tool -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="icon">🏓</span> Quick Ping</div>
+        <span class="card-badge">ICMP</span>
+      </div>
+      <div class="card-body">
+        <div class="input-row">
+          <input type="text" id="quick-ping-input" class="input-field" placeholder="Enter hostname or IP" />
+          <button id="quick-ping-btn" class="btn btn-primary btn-sm" onclick="quickPing()">Ping</button>
+        </div>
+        <div id="quick-ping-result" style="display:none;">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Host</th>
+                  <th>Status</th>
+                  <th>Latency</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody id="quick-ping-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <!-- Ping history chart -->
+        <div class="chart-wrap" style="height:160px;margin-top:0.8rem;" id="quick-ping-chart-wrap">
+          <canvas id="quick-ping-chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+</main>
+
+<!-- ████████████████  FOOTER  ████████████████ -->
+<footer class="footer">
+  <p>🌐 <span>NetWatch</span> — Network Monitoring System &nbsp;|&nbsp; Computer Networks (CN) Project &nbsp;|&nbsp; Built with Python Flask &amp; Socket.IO</p>
+</footer>
+
+<!-- ████████████████  JAVASCRIPT  ████████████████ -->
+<script src="/static/js/app.js"></script>
+</body>
+</html>
