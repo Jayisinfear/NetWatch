@@ -279,11 +279,6 @@ Browser (Dashboard)
 > **Language**: Python + JavaScript  
 > **Framework**: Flask + Socket.IO + Chart.js  
 
----
-
-## 📄 License
-
-This project is developed for academic purposes as part of the Computer Networks (CN) subject.
 
 ---
 
