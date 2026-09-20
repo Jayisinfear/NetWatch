@@ -275,12 +275,6 @@ Browser (Dashboard)
 
 ---
 
-## 👤 Team / Author
-
-| Name | Roll No. | Subject |
-|---|---|---|
-| *(Your Name)* | *(Your Roll No.)* | Computer Networks (CN) |
-
 > **Project**: Network Monitoring System  
 > **Language**: Python + JavaScript  
 > **Framework**: Flask + Socket.IO + Chart.js  
